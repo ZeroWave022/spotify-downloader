@@ -10,6 +10,7 @@ spotify.Spotify.init(client_id, client_secret)
 
 import json
 import logging
+import re
 from typing import Any, Dict, Optional
 
 import requests
@@ -319,6 +320,18 @@ class SpotifyClient:
         return cls._instance
 
 
+def _is_persistent_cache_key(key: str) -> bool:
+    """
+    Returns whether a cache entry should be saved to the cache file.
+    Official client keys are JSON with a "url" field, free client keys are the path.
+    """
+
+    url = json.loads(key)["url"] if key.startswith("{") else key
+
+    # Exact paths only, so e.g. an artist's album list stays fresh
+    return "tracks/" in key or re.fullmatch(r"(artists|albums)/\w+", url) is not None
+
+
 def save_spotify_cache(cache: Dict[str, Optional[Dict]]):
     """
     Saves the Spotify cache to a file.
@@ -334,8 +347,7 @@ def save_spotify_cache(cache: Dict[str, Optional[Dict]]):
     cache = {
         key: value
         for key, value in cache.items()
-        if value is not None
-        and ("tracks/" in key or key.startswith(("artists/", "albums/")))
+        if value is not None and _is_persistent_cache_key(key)
     }
 
     with open(cache_file_loc, "w", encoding="utf-8") as cache_file:

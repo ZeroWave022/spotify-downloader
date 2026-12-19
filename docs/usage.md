@@ -433,7 +433,7 @@ Spotify options:
   --max-retries MAX_RETRIES
                         The maximum number of retries to perform when getting metadata.
   --headless            Run in headless mode.
-  --use-cache-file      Use the cache file to get metadata. It's located under C:\Users\<user>\.spotdl\.spotify_cache or ~/.spotdl/.spotify_cache under linux. It caches tracks (and artists and albums with the default client) and
+  --use-cache-file      Use the cache file to get metadata. It's located under C:\Users\<user>\.spotdl\.spotify_cache or ~/.spotdl/.spotify_cache under linux. It caches tracks, artists and albums and
                         gets updated whenever spotDL gets metadata from Spotify. (It may provide outdated metadata use with caution)
   --use-official-api    Use the official Spotify Web API through Spotipy instead of the default SpotipyFree client.
 

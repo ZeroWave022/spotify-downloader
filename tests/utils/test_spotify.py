@@ -1,3 +1,4 @@
+import json
 import logging
 
 import pytest
@@ -236,3 +237,27 @@ def test_free_client_caches_lookups(monkeypatch, tmp_path, kind):
     reloaded = spotify_module._FreeSpotifyClient(use_cache_file=True)
     assert getattr(reloaded, kind)(url) == {"name": kind}
     assert fetched == [url]
+
+
+def test_save_cache_keeps_official_artists_and_albums(monkeypatch, tmp_path):
+    """
+    Test saving keeps official artist and album lookups but not artist album lists.
+    """
+
+    cache_file = tmp_path / ".spotify_cache"
+    monkeypatch.setattr(spotify_module, "get_spotify_cache_path", lambda: cache_file)
+
+    def official_key(url):
+        return json.dumps({"url": url, "data": "null"})
+
+    kept = [official_key("artists/abc123"), official_key("albums/def456")]
+    dropped = [
+        official_key("artists/abc123/albums"),
+        official_key("artists/abc123/top-tracks"),
+        official_key("playlists/ghi789"),
+    ]
+
+    spotify_module.save_spotify_cache({key: {"id": key} for key in kept + dropped})
+
+    with open(cache_file, "r", encoding="utf-8") as saved:
+        assert sorted(json.load(saved)) == sorted(kept)
