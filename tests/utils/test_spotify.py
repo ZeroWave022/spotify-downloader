@@ -177,3 +177,61 @@ def test_init_uses_official_client_for_official_api_only_options(monkeypatch, ca
     assert calls[0][0] == "official"
     assert SpotifyClient._use_official_api is True
     assert "Using the official Spotify Web API because" in caplog.text
+
+
+def test_init_keeps_free_client_with_cache_file(monkeypatch):
+    """
+    Test --use-cache-file doesn't switch to the official API.
+    """
+
+    calls = []
+
+    monkeypatch.setattr(SpotifyClient, "_instance", None)
+    monkeypatch.setattr(SpotifyClient, "_use_official_api", False)
+    monkeypatch.setattr(
+        spotify_module,
+        "_init_free_spotify_client",
+        lambda **kwargs: calls.append("free") or object(),
+    )
+    monkeypatch.setattr(
+        spotify_module,
+        "_init_official_spotify_client",
+        lambda **kwargs: calls.append("official") or object(),
+    )
+
+    SpotifyClient.init(
+        client_id="client_id",
+        client_secret="client_secret",
+        use_cache_file=True,
+    )
+
+    assert calls == ["free"]
+    assert SpotifyClient._use_official_api is False
+
+
+def test_free_client_caches_tracks(monkeypatch, tmp_path):
+    """
+    Test the free client reuses and saves cached track metadata.
+    """
+
+    cache_file = tmp_path / ".spotify_cache"
+    monkeypatch.setattr(spotify_module, "get_spotify_cache_path", lambda: cache_file)
+
+    fetched = []
+
+    def fake_track(self, track_id, *args, **kwargs):
+        fetched.append(track_id)
+        return {"name": "Song"}
+
+    monkeypatch.setattr(spotify_module.FreeSpotify, "track", fake_track)
+
+    client = spotify_module._FreeSpotifyClient(use_cache_file=True)
+    url = "https://open.spotify.com/track/2Ikdgh3J5vCRmnCL3Xcrtv"
+    assert client.track(url) == {"name": "Song"}
+    assert client.track("2Ikdgh3J5vCRmnCL3Xcrtv") == {"name": "Song"}
+    assert fetched == [url]
+
+    spotify_module.save_spotify_cache(client.cache)
+    reloaded = spotify_module._FreeSpotifyClient(use_cache_file=True)
+    assert reloaded.track(url) == {"name": "Song"}
+    assert fetched == [url]

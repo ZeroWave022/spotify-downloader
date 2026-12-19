@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 OFFICIAL_API_ONLY_OPTIONS = {
     "auth_token": "--auth-token",
     "user_auth": "--user-auth",
-    "use_cache_file": "--use-cache-file",
 }
 
 
@@ -101,13 +100,8 @@ class _OfficialSpotifyClient(Spotify):
         client.max_retries = max_retries
         client.use_cache_file = use_cache_file
 
-        cache_file_loc = get_spotify_cache_path()
-        if use_cache_file and cache_file_loc.exists():
-            with open(cache_file_loc, "r", encoding="utf-8") as cache_file:
-                client.cache = json.load(cache_file)
-        elif use_cache_file:
-            with open(cache_file_loc, "w", encoding="utf-8") as cache_file:
-                json.dump(client.cache, cache_file)
+        if use_cache_file:
+            client.cache = _load_spotify_cache()
 
         return client
 
@@ -157,12 +151,57 @@ def _init_official_spotify_client(**kwargs) -> _OfficialSpotifyClient:
     return _OfficialSpotifyClient.init(**kwargs)
 
 
+class _FreeSpotifyClient(FreeSpotify):
+    """
+    SpotipyFree client that can serve track lookups from the cache file.
+    """
+
+    def __init__(self, use_cache_file: bool = False, **kwargs):
+        super().__init__(**kwargs)
+        self.use_cache_file = use_cache_file
+        self.cache: Dict[str, Optional[Dict]] = (
+            _load_spotify_cache() if use_cache_file else {}
+        )
+
+    def track(self, track_id, *args, **kwargs):
+        """
+        Returns track metadata, using the cache file when enabled.
+        """
+
+        if not self.use_cache_file:
+            return super().track(track_id, *args, **kwargs)
+
+        bare_id = self.urlToId(track_id) if self.isUrl(track_id) else track_id
+        # "tracks/" in the key makes save_spotify_cache keep it
+        cache_key = f"tracks/{bare_id}"
+        if self.cache.get(cache_key) is None:
+            self.cache[cache_key] = super().track(track_id, *args, **kwargs)
+
+        return self.cache[cache_key]
+
+
+def _load_spotify_cache() -> Dict[str, Optional[Dict]]:
+    """
+    Load the Spotify cache file, creating an empty one if it doesn't exist.
+    """
+
+    cache_file_loc = get_spotify_cache_path()
+    if cache_file_loc.exists():
+        with open(cache_file_loc, "r", encoding="utf-8") as cache_file:
+            return json.load(cache_file)
+
+    with open(cache_file_loc, "w", encoding="utf-8") as cache_file:
+        json.dump({}, cache_file)
+
+    return {}
+
+
 def _init_free_spotify_client(**kwargs) -> Any:
     """
     Initialize the default SpotipyFree client.
     """
 
-    return FreeSpotify(**kwargs)
+    return _FreeSpotifyClient(**kwargs)
 
 
 class SpotifyClient:
@@ -261,14 +300,11 @@ class SpotifyClient:
 
 def save_spotify_cache(cache: Dict[str, Optional[Dict]]):
     """
-    Saves the Spotify cache to a file when the official API client is active.
+    Saves the Spotify cache to a file.
 
     ### Arguments
     - cache: The cache to save.
     """
-
-    if not SpotifyClient.is_using_official_api():
-        return
 
     cache_file_loc = get_spotify_cache_path()
 
