@@ -209,9 +209,10 @@ def test_init_keeps_free_client_with_cache_file(monkeypatch):
     assert SpotifyClient._use_official_api is False
 
 
-def test_free_client_caches_tracks(monkeypatch, tmp_path):
+@pytest.mark.parametrize("kind", ["track", "artist", "album"])
+def test_free_client_caches_lookups(monkeypatch, tmp_path, kind):
     """
-    Test the free client reuses and saves cached track metadata.
+    Test the free client reuses and saves cached track, artist and album metadata.
     """
 
     cache_file = tmp_path / ".spotify_cache"
@@ -219,19 +220,19 @@ def test_free_client_caches_tracks(monkeypatch, tmp_path):
 
     fetched = []
 
-    def fake_track(self, track_id, *args, **kwargs):
-        fetched.append(track_id)
-        return {"name": "Song"}
+    def fake_lookup(self, item_id, *args, **kwargs):
+        fetched.append(item_id)
+        return {"name": kind}
 
-    monkeypatch.setattr(spotify_module.FreeSpotify, "track", fake_track)
+    monkeypatch.setattr(spotify_module.FreeSpotify, kind, fake_lookup)
 
     client = spotify_module._FreeSpotifyClient(use_cache_file=True)
-    url = "https://open.spotify.com/track/2Ikdgh3J5vCRmnCL3Xcrtv"
-    assert client.track(url) == {"name": "Song"}
-    assert client.track("2Ikdgh3J5vCRmnCL3Xcrtv") == {"name": "Song"}
+    url = f"https://open.spotify.com/{kind}/2Ikdgh3J5vCRmnCL3Xcrtv"
+    assert getattr(client, kind)(url) == {"name": kind}
+    assert getattr(client, kind)("2Ikdgh3J5vCRmnCL3Xcrtv") == {"name": kind}
     assert fetched == [url]
 
     spotify_module.save_spotify_cache(client.cache)
     reloaded = spotify_module._FreeSpotifyClient(use_cache_file=True)
-    assert reloaded.track(url) == {"name": "Song"}
+    assert getattr(reloaded, kind)(url) == {"name": kind}
     assert fetched == [url]

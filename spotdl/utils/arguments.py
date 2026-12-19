@@ -254,7 +254,7 @@ def parse_spotify_options(parser: _ArgumentGroup):
             "Use the cache file to get metadata. "
             "It's located under C:\\Users\\user\\.spotdl\\.spotify_cache "
             "or ~/.spotdl/.spotify_cache under linux. "
-            "It only caches tracks and "
+            "It caches tracks (and artists and albums with the default client) and "
             "gets updated whenever spotDL gets metadata from Spotify. "
             "(It may provide outdated metadata use with caution)"
         ),

@@ -153,7 +153,7 @@ def _init_official_spotify_client(**kwargs) -> _OfficialSpotifyClient:
 
 class _FreeSpotifyClient(FreeSpotify):
     """
-    SpotipyFree client that can serve track lookups from the cache file.
+    SpotipyFree client that can serve lookups from the cache file.
     """
 
     def __init__(self, use_cache_file: bool = False, **kwargs):
@@ -163,21 +163,42 @@ class _FreeSpotifyClient(FreeSpotify):
             _load_spotify_cache() if use_cache_file else {}
         )
 
-    def track(self, track_id, *args, **kwargs):
+    def _cached(self, kind: str, fetch, item_id, *args, **kwargs):
         """
-        Returns track metadata, using the cache file when enabled.
+        Returns the result of fetch, using the cache file when enabled.
         """
 
         if not self.use_cache_file:
-            return super().track(track_id, *args, **kwargs)
+            return fetch(item_id, *args, **kwargs)
 
-        bare_id = self.urlToId(track_id) if self.isUrl(track_id) else track_id
-        # "tracks/" in the key makes save_spotify_cache keep it
-        cache_key = f"tracks/{bare_id}"
+        bare_id = self.urlToId(item_id) if self.isUrl(item_id) else item_id
+        # the kind prefix makes save_spotify_cache keep the entry
+        cache_key = f"{kind}/{bare_id}"
         if self.cache.get(cache_key) is None:
-            self.cache[cache_key] = super().track(track_id, *args, **kwargs)
+            self.cache[cache_key] = fetch(item_id, *args, **kwargs)
 
         return self.cache[cache_key]
+
+    def track(self, track_id, *args, **kwargs):
+        """
+        Returns track metadata.
+        """
+
+        return self._cached("tracks", super().track, track_id, *args, **kwargs)
+
+    def artist(self, artist_id, *args, **kwargs):
+        """
+        Returns artist metadata.
+        """
+
+        return self._cached("artists", super().artist, artist_id, *args, **kwargs)
+
+    def album(self, album_id, *args, **kwargs):
+        """
+        Returns album metadata.
+        """
+
+        return self._cached("albums", super().album, album_id, *args, **kwargs)
 
 
 def _load_spotify_cache() -> Dict[str, Optional[Dict]]:
@@ -313,7 +334,8 @@ def save_spotify_cache(cache: Dict[str, Optional[Dict]]):
     cache = {
         key: value
         for key, value in cache.items()
-        if value is not None and "tracks/" in key
+        if value is not None
+        and ("tracks/" in key or key.startswith(("artists/", "albums/")))
     }
 
     with open(cache_file_loc, "w", encoding="utf-8") as cache_file:
